@@ -1,0 +1,57 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>
+html,body{margin:0;background:#000;overflow:hidden}canvas{display:block;max-width:100vw}
+</style></head><body><canvas id="cv" width="1920" height="1080"></canvas>
+<script src="engine.js"></script>
+<script>
+// 데모(8초, 120BPM, 첫 박 0.5초): 박자 격자에 사건을 놓는 방식 예시
+//  - 낱말은 반 박마다 하나씩 등장(상시 들썩임 없음)
+//  - 카드는 박마다 서로 다른 방향에서 들어오고, 들어온 뒤에도 천천히 확대·이동(정지 구간 없음)
+//  - 바닥의 공은 박마다 튄다(사진·글자 위에는 두지 않는다)
+const G = makeGrid({ bpm: 120, offset: 0.5 });
+const BG = [[58, 24, 44], [150, 70, 60], [244, 214, 180]];   // 자두색 → 테라코타 → 크림
+const WORDS = ['함께한', '모든', '순간이', '박자가', '됩니다'];
+const CARDS = [ // 등장 박, 방향(dx,dy), 색
+  { k: 4, d: [-1, 0], c: [236, 180, 120] }, { k: 5, d: [0, 1], c: [210, 120, 110] },
+  { k: 6, d: [1, 0], c: [250, 220, 170] }, { k: 7, d: [0, -1], c: [190, 140, 170] }];
+
+function bgCol(f) {
+  const p = seg(f, 0, 8 * FPS) * 2, i = Math.min(1, Math.floor(p)), q = E.s(p - i);
+  return BG[i].map((v, j) => lerp(v, BG[i + 1][j], q));
+}
+function draw(c, f) {
+  const g = c.createLinearGradient(0, 0, 0, H); const b = bgCol(f);
+  g.addColorStop(0, rgba(b)); g.addColorStop(1, rgba(b.map(v => v * .55)));
+  c.fillStyle = g; c.fillRect(0, 0, W, H);
+  // 카드: 박 k에 도착(0.5박 동안 들어옴), 그 뒤 천천히 계속 움직임
+  CARDS.forEach((cd, i) => {
+    const a = G.N(cd.k) - G.beatLen * .5, p = E.o3(seg(f, a, G.N(cd.k)));
+    if (p <= 0) return;
+    const x0 = 360 + i * 400, y0 = 620, drift = (f - G.N(cd.k)) * .25;
+    const x = x0 + cd.d[0] * (1 - p) * 900 + drift * .3, y = y0 + cd.d[1] * (1 - p) * 700;
+    const s = 1 + Math.max(0, f - G.N(cd.k)) * .0008;           // 느린 확대(켄 번스)
+    c.save(); c.translate(x, y); c.scale(s, s); c.rotate((i - 1.5) * .04);
+    c.globalAlpha = p; c.fillStyle = rgba(cd.c); c.fillRect(-160, -110, 320, 220);
+    c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 10; c.strokeRect(-160, -110, 320, 220); c.restore();
+  });
+  // 낱말: 박 0부터 반 박마다 하나씩
+  c.font = '800 96px sans-serif'; c.textBaseline = 'middle';
+  const ws = WORDS.map(w => c.measureText(w + ' ').width), tw = ws.reduce((a, b) => a + b, 0);
+  let x = W / 2 - tw / 2;
+  WORDS.forEach((w, i) => {
+    const t0 = G.N(i * .5), p = E.o5(seg(f, t0, t0 + G.beatLen * .5));
+    c.globalAlpha = p; c.fillStyle = '#fff8ee'; c.shadowColor = 'rgba(40,14,20,.55)'; c.shadowBlur = 24;
+    c.fillText(w, x, 300 + (1 - p) * 40); x += ws[i];
+  });
+  c.globalAlpha = 1; c.shadowBlur = 0;
+  // 공: 박마다 튐(바닥 띠 위, 글자·카드와 겹치지 않는 자리)
+  const k = G.K(f), u = k - Math.floor(k), hop = k < 0 ? 0 : Math.sin(Math.PI * u) * 70;
+  const bx = 120 + seg(f, 0, 8 * FPS) * (W - 240);
+  c.fillStyle = '#ffd36b'; c.beginPath(); c.arc(bx, 1000 - hop, 22, 0, TAU); c.fill();
+}
+SHOTS.push({ a: 0, b: 8 * FPS, draw, o: { samples: 3, bloom: .4, vig: .45, grain: .08 } });
+TOTAL = 8;
+document.fonts.ready.then(() => loadImages()).then(() => {
+  render(0); window.READY = true;
+  if (new URLSearchParams(location.search).has('preview')) preview();
+});
+</script></body></html>
